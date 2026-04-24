@@ -426,13 +426,24 @@ function ApiKeyGate({ onUnlock }) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//  MAIN APP
+//  MAIN APP — Mobile-first (iPhone 14 Pro 393px)
 // ═══════════════════════════════════════════════════════════
+function useMobile() {
+  const [mobile, setMobile] = useState(() => typeof window !== "undefined" ? window.innerWidth < 768 : false);
+  useEffect(() => {
+    const fn = () => setMobile(window.innerWidth < 768);
+    window.addEventListener("resize", fn);
+    return () => window.removeEventListener("resize", fn);
+  }, []);
+  return mobile;
+}
+
 export default function App() {
   const [apiKey, setApiKey] = useState(() => loadData("fla_apikey", null));
   const [view, setView] = useState({ type: "dashboard" });
   const [progress, setProgress] = useState(() => loadData("fla_progress", {}));
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const isMobile = useMobile();
 
   async function updateProgress(key, val) {
     const np = { ...progress, [key]: val };
@@ -447,7 +458,8 @@ export default function App() {
   const completedCount = CURRICULUM.flatMap(u => u.lessons).filter(l => progress[`L_${l.id}`]?.exerciseDone).length;
   const testedUnits = CURRICULUM.filter(u => progress[`UT_${u.id}`]?.done).length;
   const overallPct = Math.round(completedCount / totalLessons * 100);
-  const sideW = sidebarOpen ? 270 : 56;
+
+  const currentUnit = view.type === "lesson" ? CURRICULUM.find(u => u.id === view.unitId) : null;
 
   return (
     <div style={{ display:"flex", minHeight:"100vh", background:"#070b14", fontFamily:"'DM Sans',sans-serif", color:"#e2e8f0" }}>
@@ -456,99 +468,193 @@ export default function App() {
         *{box-sizing:border-box;margin:0;padding:0}
         ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#2d3748;border-radius:99px}
         @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes slideIn{from{transform:translateX(-100%)}to{transform:translateX(0)}}
         @keyframes spin{to{transform:rotate(360deg)}}
         .anim{animation:fadeUp .3s ease}
-        .nav-item:hover{background:rgba(255,255,255,.05)!important}
-        .lesson-row:hover{background:rgba(255,255,255,.04)!important}
-        .card-hover:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.4)!important}
-        .btn:hover{opacity:.88;transform:translateY(-1px)}
-        .btn:active{transform:translateY(0)}
+        .card-hover:active{opacity:.85}
+        .btn:active{opacity:.8;transform:scale(.98)}
         input:focus{outline:none!important;border-color:#d4af37!important;box-shadow:0 0 0 2px rgba(212,175,55,.2)!important}
+        @media(hover:hover){
+          .nav-item:hover{background:rgba(255,255,255,.05)!important}
+          .lesson-row:hover{background:rgba(255,255,255,.04)!important}
+          .card-hover:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.4)!important}
+          .btn:hover{opacity:.88;transform:translateY(-1px)}
+        }
       `}</style>
 
-      {/* SIDEBAR */}
-      <aside style={{ width:sideW, minWidth:sideW, background:"#0d111d", borderRight:"1px solid #1e2740", display:"flex", flexDirection:"column", position:"fixed", top:0, left:0, bottom:0, zIndex:100, transition:"width .25s ease", overflow:"hidden" }}>
-        <div style={{ padding:"16px 12px", borderBottom:"1px solid #1e2740", display:"flex", alignItems:"center", gap:10, cursor:"pointer" }} onClick={() => setView({type:"dashboard"})}>
-          <div style={{ width:32, height:32, borderRadius:8, background:"linear-gradient(135deg,#d4af37,#a0522d)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, flexShrink:0 }}>🇫🇷</div>
-          {sidebarOpen && <div><div style={{ fontFamily:"'Playfair Display',serif", fontWeight:700, fontSize:15, color:"#f0e6c8", lineHeight:1 }}>你好法语 2</div><div style={{ fontSize:11, color:"#64748b", marginTop:2 }}>A2 学习系统</div></div>}
-        </div>
-        <button onClick={() => setSidebarOpen(!sidebarOpen)} style={{ background:"transparent", border:"none", color:"#64748b", cursor:"pointer", padding:"8px", textAlign:"center", fontSize:16 }}>
-          {sidebarOpen ? "◀" : "▶"}
-        </button>
-        <div style={{ flex:1, overflowY:"auto", padding:"4px 0" }}>
-          <NavItem icon="🏠" label="首页总览" active={view.type==="dashboard"} open={sidebarOpen} onClick={() => setView({type:"dashboard"})} />
-          <NavItem icon="🏆" label="综合测试" active={view.type==="comprehensiveTest"} open={sidebarOpen} onClick={() => setView({type:"comprehensiveTest"})} done={progress["COMP_TEST"]?.done} />
-          {CURRICULUM.map(unit => (
-            <UnitNavSection key={unit.id} unit={unit} view={view} setView={setView} progress={progress} open={sidebarOpen} />
-          ))}
-        </div>
-        {sidebarOpen && (
+      {/* DESKTOP SIDEBAR (hidden on mobile) */}
+      {!isMobile && (
+        <aside style={{ width:260, minWidth:260, background:"#0d111d", borderRight:"1px solid #1e2740", display:"flex", flexDirection:"column", position:"fixed", top:0, left:0, bottom:0, zIndex:100, overflow:"hidden" }}>
+          <div style={{ padding:"16px 14px", borderBottom:"1px solid #1e2740", display:"flex", alignItems:"center", gap:10, cursor:"pointer" }} onClick={() => setView({type:"dashboard"})}>
+            <div style={{ width:34, height:34, borderRadius:8, background:"linear-gradient(135deg,#d4af37,#a0522d)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, flexShrink:0 }}>🇫🇷</div>
+            <div><div style={{ fontFamily:"'Playfair Display',serif", fontWeight:700, fontSize:15, color:"#f0e6c8", lineHeight:1 }}>你好法语 2</div><div style={{ fontSize:11, color:"#64748b", marginTop:2 }}>A2 学习系统</div></div>
+          </div>
+          <div style={{ flex:1, overflowY:"auto", padding:"4px 0" }}>
+            <DesktopNavItem icon="🏠" label="首页总览" active={view.type==="dashboard"} onClick={() => setView({type:"dashboard"})} />
+            <DesktopNavItem icon="🏆" label="综合测试" active={view.type==="comprehensiveTest"} onClick={() => setView({type:"comprehensiveTest"})} done={progress["COMP_TEST"]?.done} />
+            {CURRICULUM.map(unit => (
+              <UnitNavSection key={unit.id} unit={unit} view={view} setView={setView} progress={progress} />
+            ))}
+          </div>
           <div style={{ padding:"12px 16px", borderTop:"1px solid #1e2740" }}>
             <button onClick={() => { saveData("fla_apikey", null); setApiKey(null); }}
               style={{ background:"transparent", border:"none", color:"#475569", cursor:"pointer", fontSize:11, fontFamily:"'DM Sans',sans-serif" }}>
               🔑 更换 API Key
             </button>
           </div>
-        )}
-      </aside>
+        </aside>
+      )}
 
-      {/* MAIN */}
-      <main style={{ marginLeft:sideW, flex:1, minHeight:"100vh", transition:"margin-left .25s ease" }}>
-        {view.type==="dashboard" && <Dashboard curriculum={CURRICULUM} progress={progress} setView={setView} visitedCount={visitedCount} completedCount={completedCount} testedUnits={testedUnits} overallPct={overallPct} totalLessons={totalLessons} />}
-        {view.type==="lesson" && <LessonView unitId={view.unitId} lessonId={view.lessonId} curriculum={CURRICULUM} progress={progress} updateProgress={updateProgress} setView={setView} apiKey={apiKey} />}
-        {view.type==="unitTest" && <UnitTest unitId={view.unitId} curriculum={CURRICULUM} progress={progress} updateProgress={updateProgress} setView={setView} apiKey={apiKey} />}
-        {view.type==="comprehensiveTest" && <ComprehensiveTest curriculum={CURRICULUM} progress={progress} updateProgress={updateProgress} setView={setView} apiKey={apiKey} />}
+      {/* MOBILE DRAWER */}
+      {isMobile && drawerOpen && (
+        <>
+          <div onClick={() => setDrawerOpen(false)}
+            style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.6)", zIndex:199 }} />
+          <aside style={{ position:"fixed", top:0, left:0, bottom:0, width:"82vw", maxWidth:320, background:"#0d111d", zIndex:200, display:"flex", flexDirection:"column", animation:"slideIn .22s ease", overflowY:"auto" }}>
+            <div style={{ padding:"20px 16px 14px", borderBottom:"1px solid #1e2740", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                <div style={{ width:34, height:34, borderRadius:8, background:"linear-gradient(135deg,#d4af37,#a0522d)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>🇫🇷</div>
+                <div><div style={{ fontFamily:"'Playfair Display',serif", fontWeight:700, fontSize:15, color:"#f0e6c8" }}>你好法语 2</div><div style={{ fontSize:11, color:"#64748b", marginTop:2 }}>A2 学习系统</div></div>
+              </div>
+              <button onClick={() => setDrawerOpen(false)} style={{ background:"transparent", border:"none", color:"#64748b", fontSize:22, cursor:"pointer", padding:"4px 8px" }}>✕</button>
+            </div>
+            <div style={{ padding:"8px 0", flex:1 }}>
+              <DrawerNavItem icon="🏠" label="首页总览" active={view.type==="dashboard"} onClick={() => { setView({type:"dashboard"}); setDrawerOpen(false); }} />
+              <DrawerNavItem icon="🏆" label="综合测试" active={view.type==="comprehensiveTest"} onClick={() => { setView({type:"comprehensiveTest"}); setDrawerOpen(false); }} done={progress["COMP_TEST"]?.done} />
+              {CURRICULUM.map(unit => (
+                <UnitNavSection key={unit.id} unit={unit} view={view} setView={(v) => { setView(v); setDrawerOpen(false); }} progress={progress} />
+              ))}
+            </div>
+            <div style={{ padding:"14px 16px", borderTop:"1px solid #1e2740" }}>
+              <button onClick={() => { saveData("fla_apikey", null); setApiKey(null); }}
+                style={{ background:"transparent", border:"none", color:"#475569", cursor:"pointer", fontSize:12, fontFamily:"'DM Sans',sans-serif" }}>
+                🔑 更换 API Key
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
+
+      {/* MAIN CONTENT */}
+      <main style={{ marginLeft: isMobile ? 0 : 260, flex:1, minHeight:"100vh", paddingBottom: isMobile ? 80 : 0 }}>
+        {/* MOBILE TOP BAR */}
+        {isMobile && (
+          <div style={{ position:"sticky", top:0, zIndex:100, background:"#0d111d", borderBottom:"1px solid #1e2740", padding:"12px 16px", display:"flex", alignItems:"center", gap:12 }}>
+            <button onClick={() => setDrawerOpen(true)}
+              style={{ background:"transparent", border:"none", color:"#94a3b8", fontSize:22, cursor:"pointer", padding:"4px", display:"flex", alignItems:"center" }}>
+              ☰
+            </button>
+            <div style={{ flex:1, display:"flex", alignItems:"center", gap:8, overflow:"hidden" }}>
+              {currentUnit && (
+                <span style={{ fontSize:11, color:currentUnit.color, fontWeight:600, whiteSpace:"nowrap" }}>U{currentUnit.id}</span>
+              )}
+              <span style={{ fontFamily:"'Playfair Display',serif", fontSize:16, color:"#f0e6c8", fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                {view.type === "dashboard" ? "首页总览" :
+                 view.type === "lesson" ? (() => { const u = CURRICULUM.find(x => x.id === view.unitId); const l = u?.lessons.find(x => x.id === view.lessonId); return l ? `L${l.id} ${l.chinese}` : ""; })() :
+                 view.type === "unitTest" ? `U${view.unitId} 单元测试` :
+                 "综合测试"}
+              </span>
+            </div>
+            <div style={{ width:32, height:32, borderRadius:8, background:"linear-gradient(135deg,#d4af37,#a0522d)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16 }}>🇫🇷</div>
+          </div>
+        )}
+
+        {view.type==="dashboard" && <Dashboard curriculum={CURRICULUM} progress={progress} setView={setView} visitedCount={visitedCount} completedCount={completedCount} testedUnits={testedUnits} overallPct={overallPct} totalLessons={totalLessons} isMobile={isMobile} />}
+        {view.type==="lesson" && <LessonView unitId={view.unitId} lessonId={view.lessonId} curriculum={CURRICULUM} progress={progress} updateProgress={updateProgress} setView={setView} apiKey={apiKey} isMobile={isMobile} />}
+        {view.type==="unitTest" && <UnitTest unitId={view.unitId} curriculum={CURRICULUM} progress={progress} updateProgress={updateProgress} setView={setView} apiKey={apiKey} isMobile={isMobile} />}
+        {view.type==="comprehensiveTest" && <ComprehensiveTest curriculum={CURRICULUM} progress={progress} updateProgress={updateProgress} setView={setView} apiKey={apiKey} isMobile={isMobile} />}
       </main>
+
+      {/* MOBILE BOTTOM NAV */}
+      {isMobile && (
+        <nav style={{ position:"fixed", bottom:0, left:0, right:0, background:"#0d111d", borderTop:"1px solid #1e2740", display:"flex", zIndex:100, paddingBottom:"env(safe-area-inset-bottom,0px)" }}>
+          {[
+            { icon:"🏠", label:"首页", type:"dashboard" },
+            { icon:"📚", label:"课程", type:"lesson" },
+            { icon:"📝", label:"单元测", type:"unitTest" },
+            { icon:"🏆", label:"综合考", type:"comprehensiveTest" },
+          ].map(item => {
+            const isActive = view.type === item.type || (item.type === "lesson" && view.type === "lesson");
+            return (
+              <button key={item.type}
+                onClick={() => {
+                  if (item.type === "dashboard") setView({type:"dashboard"});
+                  else if (item.type === "comprehensiveTest") setView({type:"comprehensiveTest"});
+                  else if (item.type === "lesson") {
+                    const firstUnit = CURRICULUM[0];
+                    setView({type:"lesson", unitId:firstUnit.id, lessonId:firstUnit.lessons[0].id});
+                  } else if (item.type === "unitTest") {
+                    const u = view.unitId ? CURRICULUM.find(x => x.id === view.unitId) : CURRICULUM[0];
+                    setView({type:"unitTest", unitId:u?.id || 1});
+                  }
+                }}
+                style={{ flex:1, background:"transparent", border:"none", cursor:"pointer", padding:"10px 4px 8px", display:"flex", flexDirection:"column", alignItems:"center", gap:3 }}>
+                <span style={{ fontSize:20 }}>{item.icon}</span>
+                <span style={{ fontSize:10, color: isActive ? "#d4af37" : "#475569", fontWeight: isActive ? 600 : 400, fontFamily:"'DM Sans',sans-serif" }}>{item.label}</span>
+                {isActive && <div style={{ width:18, height:2, background:"#d4af37", borderRadius:99, marginTop:1 }} />}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }
 
-function NavItem({ icon, label, active, open, onClick, done }) {
+function DesktopNavItem({ icon, label, active, onClick, done }) {
   return (
     <div className="nav-item" onClick={onClick}
-      style={{ padding:"8px 12px", cursor:"pointer", display:"flex", alignItems:"center", gap:10, borderRadius:6, margin:"2px 6px", background: active ? "rgba(212,175,55,.15)" : "transparent", color: active ? "#d4af37" : "#94a3b8" }}>
+      style={{ padding:"9px 14px", cursor:"pointer", display:"flex", alignItems:"center", gap:10, borderRadius:6, margin:"2px 6px", background: active ? "rgba(212,175,55,.15)" : "transparent", color: active ? "#d4af37" : "#94a3b8" }}>
       <span style={{ fontSize:16, flexShrink:0 }}>{done ? "★" : icon}</span>
-      {open && <span style={{ fontSize:13, fontWeight:500 }}>{label}</span>}
+      <span style={{ fontSize:13, fontWeight:500 }}>{label}</span>
     </div>
   );
 }
 
-function UnitNavSection({ unit, view, setView, progress, open }) {
+function DrawerNavItem({ icon, label, active, onClick, done }) {
+  return (
+    <div className="nav-item" onClick={onClick}
+      style={{ padding:"14px 20px", cursor:"pointer", display:"flex", alignItems:"center", gap:12, background: active ? "rgba(212,175,55,.12)" : "transparent", color: active ? "#d4af37" : "#94a3b8" }}>
+      <span style={{ fontSize:20, flexShrink:0 }}>{done ? "★" : icon}</span>
+      <span style={{ fontSize:14, fontWeight:500 }}>{label}</span>
+    </div>
+  );
+}
+
+function UnitNavSection({ unit, view, setView, progress }) {
   const [expanded, setExpanded] = useState(view.unitId === unit.id);
   const doneCount = unit.lessons.filter(l => progress[`L_${l.id}`]?.exerciseDone).length;
   return (
     <div>
       <div onClick={() => setExpanded(!expanded)} className="nav-item"
-        style={{ padding:"8px 12px", cursor:"pointer", display:"flex", alignItems:"center", gap:8, borderRadius:6, margin:"2px 6px" }}>
+        style={{ padding:"10px 14px", cursor:"pointer", display:"flex", alignItems:"center", gap:8, borderRadius:6, margin:"2px 6px" }}>
         <div style={{ width:8, height:8, borderRadius:"50%", background:unit.color, flexShrink:0 }} />
-        {open && <>
-          <span style={{ fontSize:12, color:"#cbd5e1", flex:1, fontWeight:500 }}>U{unit.id} {unit.chinese}</span>
-          <span style={{ fontSize:11, color:unit.color }}>{doneCount}/{unit.lessons.length}</span>
-          <span style={{ fontSize:11, color:"#475569" }}>{expanded ? "▾" : "▸"}</span>
-        </>}
+        <span style={{ fontSize:13, color:"#cbd5e1", flex:1, fontWeight:500 }}>U{unit.id} {unit.chinese}</span>
+        <span style={{ fontSize:11, color:unit.color }}>{doneCount}/{unit.lessons.length}</span>
+        <span style={{ fontSize:11, color:"#475569" }}>{expanded ? "▾" : "▸"}</span>
       </div>
-      {expanded && open && (
+      {expanded && (
         <div style={{ marginLeft:20 }}>
           {unit.lessons.map(l => {
             const p = progress[`L_${l.id}`] || {};
             const active = view.type==="lesson" && view.lessonId===l.id;
             return (
               <div key={l.id} className="lesson-row" onClick={() => setView({type:"lesson",unitId:unit.id,lessonId:l.id})}
-                style={{ padding:"5px 8px", cursor:"pointer", display:"flex", alignItems:"center", gap:6, borderRadius:5, margin:"1px 4px", background: active ? `${unit.color}20` : "transparent" }}>
-                <span style={{ fontSize:11, width:14, color: p.exerciseDone ? "#34d399" : p.visited ? "#fbbf24" : "#475569" }}>
+                style={{ padding:"10px 10px", cursor:"pointer", display:"flex", alignItems:"center", gap:8, borderRadius:5, margin:"1px 4px", background: active ? `${unit.color}20` : "transparent" }}>
+                <span style={{ fontSize:12, width:14, color: p.exerciseDone ? "#34d399" : p.visited ? "#fbbf24" : "#475569" }}>
                   {p.exerciseDone ? "✓" : p.visited ? "·" : "○"}
                 </span>
-                <span style={{ fontSize:12, color: active ? "#e2e8f0" : "#64748b" }}>L{l.id} {l.chinese}</span>
+                <span style={{ fontSize:13, color: active ? "#e2e8f0" : "#64748b" }}>L{l.id} {l.chinese}</span>
               </div>
             );
           })}
           <div className="lesson-row" onClick={() => setView({type:"unitTest",unitId:unit.id})}
-            style={{ padding:"5px 8px", cursor:"pointer", display:"flex", alignItems:"center", gap:6, borderRadius:5, margin:"1px 4px",
+            style={{ padding:"10px 10px", cursor:"pointer", display:"flex", alignItems:"center", gap:8, borderRadius:5, margin:"1px 4px",
               background: view.type==="unitTest" && view.unitId===unit.id ? `${unit.color}20` : "transparent" }}>
-            <span style={{ fontSize:11, width:14, color: progress[`UT_${unit.id}`]?.done ? "#fbbf24" : "#475569" }}>
+            <span style={{ fontSize:12, width:14, color: progress[`UT_${unit.id}`]?.done ? "#fbbf24" : "#475569" }}>
               {progress[`UT_${unit.id}`]?.done ? "★" : "◇"}
             </span>
-            <span style={{ fontSize:12, color:"#64748b" }}>单元测试</span>
+            <span style={{ fontSize:13, color:"#64748b" }}>单元测试</span>
           </div>
         </div>
       )}
@@ -557,30 +663,36 @@ function UnitNavSection({ unit, view, setView, progress, open }) {
 }
 
 // ─── Dashboard ───
-function Dashboard({ curriculum, progress, setView, visitedCount, completedCount, testedUnits, overallPct, totalLessons }) {
+function Dashboard({ curriculum, progress, setView, visitedCount, completedCount, testedUnits, overallPct, totalLessons, isMobile }) {
+  const pad = isMobile ? "20px 16px" : "40px 32px";
+  const maxW = isMobile ? "100%" : "900px";
   return (
-    <div className="anim" style={{ maxWidth:900, margin:"0 auto", padding:"40px 32px" }}>
-      <div style={{ marginBottom:40 }}>
-        <div style={{ fontFamily:"'Playfair Display',serif", fontSize:"2.2rem", fontWeight:700, color:"#f0e6c8", lineHeight:1.2, marginBottom:8 }}>Bonjour ! 📖</div>
-        <div style={{ color:"#64748b", fontSize:14 }}>你好法语2 · A2级别 · 9单元 · 36课</div>
+    <div className="anim" style={{ maxWidth:maxW, margin:"0 auto", padding:pad }}>
+      <div style={{ marginBottom: isMobile ? 24 : 40 }}>
+        <div style={{ fontFamily:"'Playfair Display',serif", fontSize: isMobile ? "1.8rem" : "2.2rem", fontWeight:700, color:"#f0e6c8", lineHeight:1.2, marginBottom:6 }}>Bonjour ! 📖</div>
+        <div style={{ color:"#64748b", fontSize:13 }}>你好法语2 · A2级别 · 9单元 · 36课</div>
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:16, marginBottom:40 }}>
+
+      {/* Stats grid: 2x2 on mobile, 4x1 on desktop */}
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: isMobile ? 10 : 16, marginBottom: isMobile ? 20 : 40 }}>
         {[
-          { label:"已浏览课文", val:visitedCount, total:totalLessons, icon:"📖", color:"#a78bfa" },
-          { label:"已完成练习", val:completedCount, total:totalLessons, icon:"✏️", color:"#34d399" },
-          { label:"单元测试完成", val:testedUnits, total:9, icon:"📝", color:"#fbbf24" },
+          { label:"已浏览", val:visitedCount, total:totalLessons, icon:"📖", color:"#a78bfa" },
+          { label:"已练习", val:completedCount, total:totalLessons, icon:"✏️", color:"#34d399" },
+          { label:"单元测试", val:testedUnits, total:9, icon:"📝", color:"#fbbf24" },
           { label:"整体进度", val:overallPct+"%", icon:"🎯", color:"#f87171" },
         ].map((s,i) => (
-          <div key={i} className="card-hover" style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:14, padding:"20px 16px", transition:"all .2s" }}>
-            <div style={{ fontSize:24, marginBottom:8 }}>{s.icon}</div>
-            <div style={{ fontFamily:"'Playfair Display',serif", fontSize:"1.8rem", fontWeight:700, color:s.color }}>{s.val}</div>
-            {s.total && <div style={{ fontSize:11, color:"#475569", marginTop:2 }}>/ {s.total}</div>}
-            <div style={{ fontSize:12, color:"#64748b", marginTop:6 }}>{s.label}</div>
+          <div key={i} className="card-hover" style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:12, padding: isMobile ? "14px 12px" : "20px 16px", transition:"all .2s" }}>
+            <div style={{ fontSize: isMobile ? 20 : 24, marginBottom:6 }}>{s.icon}</div>
+            <div style={{ fontFamily:"'Playfair Display',serif", fontSize: isMobile ? "1.5rem" : "1.8rem", fontWeight:700, color:s.color }}>{s.val}</div>
+            {s.total && <div style={{ fontSize:10, color:"#475569", marginTop:1 }}>/ {s.total}</div>}
+            <div style={{ fontSize: isMobile ? 11 : 12, color:"#64748b", marginTop:4 }}>{s.label}</div>
           </div>
         ))}
       </div>
-      <div style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:14, padding:"20px 24px", marginBottom:40 }}>
-        <div style={{ display:"flex", justifyContent:"space-between", marginBottom:12 }}>
+
+      {/* Progress bar */}
+      <div style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:12, padding: isMobile ? "14px 16px" : "20px 24px", marginBottom: isMobile ? 16 : 40 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}>
           <span style={{ fontSize:13, color:"#94a3b8", fontWeight:500 }}>整体学习进度</span>
           <span style={{ fontSize:13, color:"#d4af37", fontWeight:600 }}>{overallPct}%</span>
         </div>
@@ -588,43 +700,71 @@ function Dashboard({ curriculum, progress, setView, visitedCount, completedCount
           <div style={{ height:"100%", width:`${overallPct}%`, background:"linear-gradient(90deg,#d4af37,#a0522d)", borderRadius:99, transition:"width .5s ease" }} />
         </div>
       </div>
-      <div style={{ background:"linear-gradient(135deg,#0d111d,#12182a)", border:"1px solid #2d4a6b", borderRadius:14, padding:"20px 24px", marginBottom:40 }}>
-        <div style={{ display:"flex", gap:16, alignItems:"flex-start" }}>
-          <span style={{ fontSize:28 }}>🎓</span>
+
+      {/* DELF tip */}
+      <div style={{ background:"linear-gradient(135deg,#0d111d,#12182a)", border:"1px solid #2d4a6b", borderRadius:12, padding: isMobile ? "14px 16px" : "20px 24px", marginBottom: isMobile ? 20 : 40 }}>
+        <div style={{ display:"flex", gap:12, alignItems:"flex-start" }}>
+          <span style={{ fontSize: isMobile ? 22 : 28 }}>🎓</span>
           <div>
-            <div style={{ fontSize:14, fontWeight:600, color:"#60a5fa", marginBottom:6 }}>DELF A2 备考提示</div>
-            <div style={{ fontSize:12, color:"#64748b", lineHeight:1.8 }}>
-              DELF A2 分为4个模块：听力 · 阅读 · 书面表达 · 口语。每模块25分，总分≥50且每模块≥5分即通过。<br/>
-              📌 各课标有 <span style={{ color:"#f87171", fontWeight:600 }}>🔥高</span> 和 <span style={{ color:"#fbbf24", fontWeight:600 }}>⚡中</span> 优先级的 DELF 考点，重点突击标为「高」的内容。
+            <div style={{ fontSize: isMobile ? 13 : 14, fontWeight:600, color:"#60a5fa", marginBottom:5 }}>DELF A2 备考提示</div>
+            <div style={{ fontSize: isMobile ? 11 : 12, color:"#64748b", lineHeight:1.8 }}>
+              4模块：听力 · 阅读 · 书面表达 · 口语。每模块25分，总分≥50且每模块≥5分通过。<br/>
+              📌 各课标有 <span style={{ color:"#f87171", fontWeight:600 }}>🔥高</span> / <span style={{ color:"#fbbf24", fontWeight:600 }}>⚡中</span> 优先级 DELF 考点。
             </div>
           </div>
         </div>
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:16 }}>
+
+      {/* Unit cards: 1 col on mobile, 3 col on desktop */}
+      <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: isMobile ? 10 : 16 }}>
         {curriculum.map(unit => {
           const done = unit.lessons.filter(l => progress[`L_${l.id}`]?.exerciseDone).length;
           const pct = Math.round(done / unit.lessons.length * 100);
           return (
-            <div key={unit.id} className="card-hover" style={{ background:"#0d111d", border:`1px solid ${unit.color}30`, borderRadius:14, padding:20, cursor:"pointer", transition:"all .2s" }}
+            <div key={unit.id} className="card-hover"
+              style={{ background:"#0d111d", border:`1px solid ${unit.color}30`, borderRadius:12, padding: isMobile ? "14px 16px" : 20, cursor:"pointer", transition:"all .2s", display:"flex", flexDirection: isMobile ? "row" : "column", alignItems: isMobile ? "center" : "stretch", gap: isMobile ? 14 : 0 }}
               onClick={() => setView({type:"lesson",unitId:unit.id,lessonId:unit.lessons[0].id})}>
-              <div style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}>
-                <div style={{ fontSize:11, fontWeight:600, color:unit.color, textTransform:"uppercase", letterSpacing:".08em" }}>Unit {unit.id}</div>
-                {progress[`UT_${unit.id}`]?.done && <span style={{ fontSize:11, color:"#fbbf24" }}>★ 已测试</span>}
-              </div>
-              <div style={{ fontFamily:"'Playfair Display',serif", fontSize:14, color:"#f0e6c8", marginBottom:4 }}>{unit.title}</div>
-              <div style={{ fontSize:12, color:"#64748b", marginBottom:14 }}>{unit.chinese}</div>
-              <div style={{ height:3, background:"#1e2740", borderRadius:99, overflow:"hidden", marginBottom:6 }}>
-                <div style={{ height:"100%", width:`${pct}%`, background:unit.color, borderRadius:99 }} />
-              </div>
-              <div style={{ fontSize:11, color:"#475569" }}>{done}/{unit.lessons.length} 课完成</div>
+              {isMobile ? (
+                <>
+                  <div style={{ width:40, height:40, borderRadius:10, background:`${unit.color}20`, border:`1px solid ${unit.color}40`, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                    <span style={{ fontSize:11, fontWeight:700, color:unit.color }}>U{unit.id}</span>
+                  </div>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontSize:14, color:"#f0e6c8", fontWeight:600, marginBottom:2 }}>{unit.chinese}</div>
+                    <div style={{ fontSize:11, color:"#64748b", marginBottom:8 }}>{unit.title}</div>
+                    <div style={{ height:3, background:"#1e2740", borderRadius:99, overflow:"hidden" }}>
+                      <div style={{ height:"100%", width:`${pct}%`, background:unit.color, borderRadius:99 }} />
+                    </div>
+                  </div>
+                  <div style={{ textAlign:"right", flexShrink:0 }}>
+                    <div style={{ fontSize:13, fontWeight:600, color:unit.color }}>{done}<span style={{ fontSize:10, color:"#475569" }}>/{unit.lessons.length}</span></div>
+                    {progress[`UT_${unit.id}`]?.done && <div style={{ fontSize:10, color:"#fbbf24", marginTop:2 }}>★</div>}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}>
+                    <div style={{ fontSize:11, fontWeight:600, color:unit.color, textTransform:"uppercase", letterSpacing:".08em" }}>Unit {unit.id}</div>
+                    {progress[`UT_${unit.id}`]?.done && <span style={{ fontSize:11, color:"#fbbf24" }}>★ 已测试</span>}
+                  </div>
+                  <div style={{ fontFamily:"'Playfair Display',serif", fontSize:14, color:"#f0e6c8", marginBottom:4 }}>{unit.title}</div>
+                  <div style={{ fontSize:12, color:"#64748b", marginBottom:14 }}>{unit.chinese}</div>
+                  <div style={{ height:3, background:"#1e2740", borderRadius:99, overflow:"hidden", marginBottom:6 }}>
+                    <div style={{ height:"100%", width:`${pct}%`, background:unit.color, borderRadius:99 }} />
+                  </div>
+                  <div style={{ fontSize:11, color:"#475569" }}>{done}/{unit.lessons.length} 课完成</div>
+                </>
+              )}
             </div>
           );
         })}
-        <div className="card-hover" style={{ background:"#0d111d", border:"1px solid #d4af3740", borderRadius:14, padding:20, cursor:"pointer", transition:"all .2s", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center" }}
+        <div className="card-hover" style={{ background:"#0d111d", border:"1px solid #d4af3740", borderRadius:12, padding: isMobile ? "14px 16px" : 20, cursor:"pointer", transition:"all .2s", display:"flex", flexDirection: isMobile ? "row" : "column", alignItems:"center", justifyContent: isMobile ? "flex-start" : "center", gap: isMobile ? 14 : 8 }}
           onClick={() => setView({type:"comprehensiveTest"})}>
-          <div style={{ fontSize:36, marginBottom:10 }}>🏆</div>
-          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:14, color:"#f0e6c8", marginBottom:4 }}>全册综合考试</div>
-          <div style={{ fontSize:12, color:"#64748b" }}>覆盖所有单元</div>
+          <div style={{ fontSize: isMobile ? 32 : 36 }}>🏆</div>
+          <div>
+            <div style={{ fontFamily:"'Playfair Display',serif", fontSize: isMobile ? 15 : 14, color:"#f0e6c8", marginBottom:2 }}>全册综合考试</div>
+            <div style={{ fontSize:11, color:"#64748b" }}>覆盖所有单元</div>
+          </div>
         </div>
       </div>
     </div>
@@ -632,7 +772,7 @@ function Dashboard({ curriculum, progress, setView, visitedCount, completedCount
 }
 
 // ─── Lesson View ───
-function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, setView, apiKey }) {
+function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, setView, apiKey, isMobile }) {
   const unit = curriculum.find(u => u.id === unitId);
   const lesson = unit?.lessons.find(l => l.id === lessonId);
   const [tab, setTab] = useState("keypoints");
@@ -650,16 +790,17 @@ function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, se
   const typeLabel = { grammaire:"语法", vocabulaire:"词汇", phrasebook:"句型" };
 
   return (
-    <div className="anim" style={{ maxWidth:820, margin:"0 auto", padding:"40px 32px" }}>
-      <div style={{ marginBottom:32 }}>
-        <div style={{ fontSize:12, color:unit.color, fontWeight:600, letterSpacing:".12em", textTransform:"uppercase", marginBottom:8 }}>Unit {unit.id} · {unit.title}</div>
-        <div style={{ fontFamily:"'Playfair Display',serif", fontSize:"2rem", color:"#f0e6c8", fontWeight:700, lineHeight:1.2, marginBottom:6 }}>L{lesson.id}. {lesson.title}</div>
-        <div style={{ fontSize:14, color:"#64748b" }}>{lesson.chinese}</div>
+    <div className="anim" style={{ maxWidth:820, margin:"0 auto", padding: isMobile ? "16px 14px" : "40px 32px" }}>
+      <div style={{ marginBottom: isMobile ? 20 : 32 }}>
+        <div style={{ fontSize:11, color:unit.color, fontWeight:600, letterSpacing:".12em", textTransform:"uppercase", marginBottom:6 }}>Unit {unit.id} · {unit.title}</div>
+        <div style={{ fontFamily:"'Playfair Display',serif", fontSize: isMobile ? "1.5rem" : "2rem", color:"#f0e6c8", fontWeight:700, lineHeight:1.2, marginBottom:4 }}>L{lesson.id}. {lesson.title}</div>
+        <div style={{ fontSize:13, color:"#64748b" }}>{lesson.chinese}</div>
       </div>
-      <div style={{ display:"flex", gap:4, marginBottom:28, borderBottom:"1px solid #1e2740" }}>
-        {[{ id:"keypoints",label:"📋 知识点" },{ id:"vocab",label:"📚 词汇" },{ id:"exercises",label:"✏️ 练习" },{ id:"delf",label:"🎓 DELF重点" }].map(t => (
+      {/* Tab bar — scrollable on mobile */}
+      <div style={{ display:"flex", gap: isMobile ? 0 : 4, marginBottom:20, borderBottom:"1px solid #1e2740", overflowX:"auto", scrollbarWidth:"none" }}>
+        {[{ id:"keypoints",label:"📋 知识点" },{ id:"vocab",label:"📚 词汇" },{ id:"exercises",label:"✏️ 练习" },{ id:"delf",label:"🎓 DELF" }].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            style={{ background:"transparent", border:"none", cursor:"pointer", padding:"10px 18px", fontSize:13, fontWeight:500,
+            style={{ background:"transparent", border:"none", cursor:"pointer", padding: isMobile ? "10px 14px" : "10px 18px", fontSize: isMobile ? 12 : 13, fontWeight:500, whiteSpace:"nowrap", flexShrink:0,
               color: tab===t.id ? "#d4af37" : "#475569", borderBottom: tab===t.id ? "2px solid #d4af37" : "2px solid transparent",
               marginBottom:-1, transition:"color .15s", fontFamily:"'DM Sans',sans-serif" }}>
             {t.label}
@@ -668,20 +809,20 @@ function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, se
       </div>
 
       {tab === "keypoints" && lesson.keyPoints.map((kp, i) => (
-        <div key={i} style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:14, padding:24, marginBottom:16, animation:`fadeUp .3s ease ${i*.05}s both` }}>
-          <div style={{ display:"flex", gap:10, alignItems:"flex-start", marginBottom:16 }}>
+        <div key={i} style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:12, padding: isMobile ? "16px 14px" : 24, marginBottom:12, animation:`fadeUp .3s ease ${i*.05}s both` }}>
+          <div style={{ display:"flex", gap:8, alignItems:"flex-start", marginBottom:12, flexWrap:"wrap" }}>
             <span style={{ background:`${typeColor[kp.type]||"#64748b"}20`, color:typeColor[kp.type]||"#64748b", padding:"2px 10px", borderRadius:99, fontSize:11, fontWeight:600, flexShrink:0 }}>
               {typeLabel[kp.type]||kp.type}
             </span>
-            <span style={{ fontSize:15, fontWeight:600, color:"#e2e8f0" }}>{kp.label}</span>
+            <span style={{ fontSize: isMobile ? 14 : 15, fontWeight:600, color:"#e2e8f0", lineHeight:1.4 }}>{kp.label}</span>
           </div>
-          <div style={{ background:"#070b14", borderRadius:10, padding:"14px 16px", marginBottom:kp.example?12:0 }}>
-            <pre style={{ fontFamily:"'DM Sans',sans-serif", fontSize:13, color:"#94a3b8", lineHeight:1.8, whiteSpace:"pre-wrap" }}>{kp.content}</pre>
+          <div style={{ background:"#070b14", borderRadius:10, padding:"12px 14px", marginBottom:kp.example?10:0 }}>
+            <pre style={{ fontFamily:"'DM Sans',sans-serif", fontSize: isMobile ? 12 : 13, color:"#94a3b8", lineHeight:1.9, whiteSpace:"pre-wrap" }}>{kp.content}</pre>
           </div>
           {kp.example && (
-            <div style={{ borderLeft:`3px solid ${typeColor[kp.type]||"#64748b"}`, paddingLeft:14, marginTop:12 }}>
-              <div style={{ fontSize:11, color:"#475569", marginBottom:4, textTransform:"uppercase", letterSpacing:".08em" }}>例句</div>
-              <pre style={{ fontFamily:"'DM Sans',sans-serif", fontSize:13, color:"#cbd5e1", lineHeight:1.8, whiteSpace:"pre-wrap", fontStyle:"italic" }}>{kp.example}</pre>
+            <div style={{ borderLeft:`3px solid ${typeColor[kp.type]||"#64748b"}`, paddingLeft:12, marginTop:10 }}>
+              <div style={{ fontSize:10, color:"#475569", marginBottom:4, textTransform:"uppercase", letterSpacing:".08em" }}>例句</div>
+              <pre style={{ fontFamily:"'DM Sans',sans-serif", fontSize: isMobile ? 12 : 13, color:"#cbd5e1", lineHeight:1.9, whiteSpace:"pre-wrap", fontStyle:"italic" }}>{kp.example}</pre>
             </div>
           )}
         </div>
@@ -708,21 +849,21 @@ function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, se
         </div>
       )}
 
-      <div style={{ display:"flex", justifyContent:"space-between", marginTop:40, paddingTop:24, borderTop:"1px solid #1e2740" }}>
+      <div style={{ display:"flex", justifyContent:"space-between", marginTop: isMobile ? 24 : 40, paddingTop:20, borderTop:"1px solid #1e2740", gap:10 }}>
         {prev ? (
           <button className="btn" onClick={() => setView({type:"lesson",unitId,lessonId:prev.id})}
-            style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:10, padding:"10px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif", transition:"all .2s" }}>
+            style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:10, padding: isMobile ? "12px 14px" : "10px 20px", cursor:"pointer", fontSize: isMobile ? 12 : 13, fontFamily:"'DM Sans',sans-serif", transition:"all .2s", minHeight:44, flex:1 }}>
             ← L{prev.id} {prev.chinese}
           </button>
-        ) : <div/>}
+        ) : <div style={{ flex:1 }}/>}
         {next ? (
           <button className="btn" onClick={() => setView({type:"lesson",unitId,lessonId:next.id})}
-            style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}aa)`, border:"none", color:"#070b14", borderRadius:10, padding:"10px 20px", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s" }}>
+            style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}aa)`, border:"none", color:"#070b14", borderRadius:10, padding: isMobile ? "12px 14px" : "10px 20px", cursor:"pointer", fontSize: isMobile ? 12 : 13, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s", minHeight:44, flex:1 }}>
             L{next.id} {next.chinese} →
           </button>
         ) : (
           <button className="btn" onClick={() => setView({type:"unitTest",unitId})}
-            style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:10, padding:"10px 20px", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s" }}>
+            style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:10, padding: isMobile ? "12px 14px" : "10px 20px", cursor:"pointer", fontSize: isMobile ? 12 : 13, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s", minHeight:44, flex:1 }}>
             进入单元测试 ★
           </button>
         )}
