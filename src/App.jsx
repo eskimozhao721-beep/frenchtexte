@@ -651,7 +651,7 @@ function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, se
         <div style={{ fontSize:14, color:"#64748b" }}>{lesson.chinese}</div>
       </div>
       <div style={{ display:"flex", gap:4, marginBottom:28, borderBottom:"1px solid #1e2740" }}>
-        {[{ id:"keypoints",label:"📋 知识点" },{ id:"exercises",label:"✏️ 练习" },{ id:"delf",label:"🎓 DELF重点" }].map(t => (
+        {[{ id:"keypoints",label:"📋 知识点" },{ id:"vocab",label:"📚 词汇" },{ id:"exercises",label:"✏️ 练习" },{ id:"delf",label:"🎓 DELF重点" }].map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
             style={{ background:"transparent", border:"none", cursor:"pointer", padding:"10px 18px", fontSize:13, fontWeight:500,
               color: tab===t.id ? "#d4af37" : "#475569", borderBottom: tab===t.id ? "2px solid #d4af37" : "2px solid transparent",
@@ -681,6 +681,7 @@ function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, se
         </div>
       ))}
 
+      {tab === "vocab" && <VocabPanel lesson={lesson} unit={unit} progress={progress} updateProgress={updateProgress} lessonKey={lk} apiKey={apiKey} />}
       {tab === "exercises" && <ExercisePanel lesson={lesson} unit={unit} progress={progress} updateProgress={updateProgress} lessonKey={lk} apiKey={apiKey} />}
 
       {tab === "delf" && (
@@ -720,6 +721,223 @@ function LessonView({ unitId, lessonId, curriculum, progress, updateProgress, se
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// ─── Vocab Panel ───
+function VocabPanel({ lesson, unit, progress, updateProgress, lessonKey, apiKey }) {
+  const [mode, setMode] = useState("browse"); // browse | quiz
+  const [quizQs, setQuizQs] = useState(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [answers, setAnswers] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+  const [score, setScore] = useState(0);
+  const [error, setError] = useState(null);
+
+  const masteredKey = `${lessonKey}_vocab_mastered`;
+  const mastered = progress[masteredKey] || {};
+
+  function toggleMastered(id) {
+    const updated = { ...mastered, [id]: !mastered[id] };
+    updateProgress(masteredKey, updated);
+  }
+
+  const vocabPoints = lesson.keyPoints.filter(kp => kp.type === "vocabulaire" || kp.type === "phrasebook");
+  const grammarPoints = lesson.keyPoints.filter(kp => kp.type === "grammaire");
+
+  // Parse vocab items from content string
+  function parseVocab(content) {
+    return content.split(/[,，\n]/).map(s => s.trim()).filter(s => s.length > 1 && s.length < 80);
+  }
+
+  const allVocabItems = vocabPoints.flatMap((kp, ki) =>
+    parseVocab(kp.content).map((item, ii) => ({ id: `${ki}_${ii}`, text: item, group: kp.label }))
+  );
+  const masteredCount = allVocabItems.filter(v => mastered[v.id]).length;
+
+  async function loadQuiz() {
+    setQuizLoading(true); setError(null);
+    const vocabStr = vocabPoints.map(kp => `【${kp.label}】${kp.content}`).join("\n");
+    const gramStr = grammarPoints.map(kp => `【${kp.label}】${kp.content}`).join("\n");
+    const prompt = `为以下法语A2课程词汇生成5道词汇专项测试题：
+课程：${lesson.title}（${lesson.chinese}）
+词汇内容：\n${vocabStr}
+相关语法：\n${gramStr}
+
+题目要求（随机混合以下类型）：
+- 词义辨析：选出与场景最匹配的词汇
+- 搭配练习：动词+名词/形容词+名词搭配
+- 填入正确形式：给出词根，填入正确的性/数/动词变位形式
+- 造句填空：看句子语境填入合适词汇
+- 近义词辨析：区分意思相近但用法不同的词
+
+纯JSON数组，每项：{ "type": "choice"|"fill", "question": "题目（中法文结合）", "answer": "答案", "options": ["A","B","C","D"]（仅choice需要）, "explanation": "中文解释，说明为什么这样用" }
+只返回JSON数组，不要markdown。`;
+    try {
+      const raw = await callClaude("你是法语词汇教师，只返回纯JSON数组。", prompt, apiKey);
+      setQuizQs(JSON.parse(raw)); setAnswers({}); setSubmitted(false);
+    } catch(e) { setError("生成失败，请重试。"); }
+    setQuizLoading(false);
+  }
+
+  function submitQuiz() {
+    let c = 0;
+    quizQs.forEach((q, i) => {
+      const ua = (answers[i]||"").trim().toLowerCase();
+      const ca = q.answer.trim().toLowerCase();
+      if (ua===ca || ua.includes(ca) || ca.includes(ua)) c++;
+    });
+    setScore(c); setSubmitted(true);
+  }
+
+  function okQ(i) {
+    const ua = (answers[i]||"").trim().toLowerCase();
+    const ca = quizQs[i].answer.trim().toLowerCase();
+    return ua===ca || ua.includes(ca) || ca.includes(ua);
+  }
+
+  return (
+    <div>
+      {/* Mode switcher */}
+      <div style={{ display:"flex", gap:8, marginBottom:24 }}>
+        {[{ id:"browse", label:"📂 分类记忆" }, { id:"quiz", label:"🧪 词汇测试" }].map(m => (
+          <button key={m.id} onClick={() => setMode(m.id)}
+            style={{ background: mode===m.id ? `${unit.color}20` : "transparent", border:`1px solid ${mode===m.id ? unit.color : "#1e2740"}`,
+              color: mode===m.id ? unit.color : "#64748b", borderRadius:8, padding:"8px 18px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif", fontWeight:500 }}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      {/* BROWSE MODE */}
+      {mode === "browse" && (
+        <div>
+          {/* Progress bar */}
+          {allVocabItems.length > 0 && (
+            <div style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:12, padding:"14px 18px", marginBottom:20, display:"flex", alignItems:"center", gap:14 }}>
+              <div style={{ flex:1 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
+                  <span style={{ fontSize:12, color:"#64748b" }}>词汇掌握进度</span>
+                  <span style={{ fontSize:12, color:unit.color, fontWeight:600 }}>{masteredCount} / {allVocabItems.length}</span>
+                </div>
+                <div style={{ height:4, background:"#1e2740", borderRadius:99 }}>
+                  <div style={{ height:"100%", width:`${allVocabItems.length ? masteredCount/allVocabItems.length*100 : 0}%`, background:unit.color, borderRadius:99, transition:"width .3s" }} />
+                </div>
+              </div>
+              <button onClick={() => updateProgress(masteredKey, {})}
+                style={{ background:"transparent", border:"none", color:"#475569", cursor:"pointer", fontSize:11, fontFamily:"'DM Sans',sans-serif", flexShrink:0 }}>
+                重置
+              </button>
+            </div>
+          )}
+
+          {/* Vocab groups */}
+          {vocabPoints.length === 0 ? (
+            <div style={{ textAlign:"center", padding:40, color:"#475569" }}>本课词汇已整合在知识点中，请查看「知识点」页面</div>
+          ) : vocabPoints.map((kp, ki) => {
+            const items = parseVocab(kp.content);
+            return (
+              <div key={ki} style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:14, padding:20, marginBottom:16, animation:`fadeUp .3s ease ${ki*.06}s both` }}>
+                <div style={{ fontSize:13, fontWeight:600, color:kp.type==="phrasebook" ? "#fbbf24" : "#34d399", marginBottom:14, display:"flex", alignItems:"center", gap:8 }}>
+                  <span style={{ background:kp.type==="phrasebook"?"rgba(251,191,36,.15)":"rgba(52,211,153,.15)", padding:"2px 10px", borderRadius:99, fontSize:11 }}>
+                    {kp.type==="phrasebook" ? "句型" : "词汇"}
+                  </span>
+                  {kp.label}
+                </div>
+                <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+                  {items.map((item, ii) => {
+                    const id = `${ki}_${ii}`;
+                    const done = mastered[id];
+                    return (
+                      <button key={ii} onClick={() => toggleMastered(id)}
+                        style={{ background: done ? `${unit.color}20` : "#070b14",
+                          border:`1px solid ${done ? unit.color : "#2d3748"}`,
+                          color: done ? unit.color : "#94a3b8",
+                          borderRadius:8, padding:"6px 12px", cursor:"pointer", fontSize:13,
+                          fontFamily:"'DM Sans',sans-serif", transition:"all .15s",
+                          textDecoration: done ? "none" : "none",
+                          display:"flex", alignItems:"center", gap:6 }}>
+                        {done && <span style={{ fontSize:10 }}>✓</span>}
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Also show grammar key vocab */}
+          {grammarPoints.filter(kp => kp.content.length < 200).length > 0 && (
+            <div style={{ background:"#0d111d", border:"1px solid #1e2740", borderRadius:14, padding:20, marginBottom:16 }}>
+              <div style={{ fontSize:12, color:"#475569", marginBottom:12, textTransform:"uppercase", letterSpacing:".08em" }}>语法核心词汇</div>
+              {grammarPoints.map((kp, i) => (
+                <div key={i} style={{ marginBottom:12 }}>
+                  <div style={{ fontSize:12, color:"#a78bfa", fontWeight:600, marginBottom:6 }}>{kp.label}</div>
+                  <pre style={{ fontFamily:"'DM Sans',sans-serif", fontSize:12, color:"#64748b", lineHeight:1.7, whiteSpace:"pre-wrap" }}>{kp.content}</pre>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ fontSize:11, color:"#475569", marginTop:8, textAlign:"center" }}>
+            💡 点击词汇可标记为「已掌握」，绿色 = 已掌握
+          </div>
+        </div>
+      )}
+
+      {/* QUIZ MODE */}
+      {mode === "quiz" && (
+        <div>
+          {!quizQs && !quizLoading && (
+            <div style={{ textAlign:"center", padding:60, background:"#0d111d", borderRadius:14, border:"1px solid #1e2740" }}>
+              <div style={{ fontSize:36, marginBottom:14 }}>🧪</div>
+              <div style={{ fontFamily:"'Playfair Display',serif", fontSize:17, color:"#f0e6c8", marginBottom:8 }}>词汇专项测试</div>
+              <div style={{ fontSize:13, color:"#64748b", marginBottom:28, maxWidth:360, margin:"0 auto 28px" }}>
+                AI出5道词汇题：搭配练习、词义辨析、填入正确形式、近义词区分
+              </div>
+              <button className="btn" onClick={loadQuiz}
+                style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}aa)`, border:"none", color:"#070b14", borderRadius:12, padding:"12px 32px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>
+                生成词汇测试
+              </button>
+            </div>
+          )}
+          {quizLoading && <Spinner color={unit.color} text="正在生成词汇测试题…" />}
+          {error && <ErrorBox msg={error} onRetry={loadQuiz} />}
+          {quizQs && !quizLoading && (
+            <div>
+              {submitted && <ScoreBanner score={score} total={quizQs.length} thresholds={[4,3]} msgs={["词汇掌握优秀！","不错，继续积累。","多复习分类记忆，再来一遍！"]} />}
+              {quizQs.map((q, i) => <QuestionCard key={i} q={q} i={i} answers={answers} setAnswers={setAnswers} submitted={submitted} correct={submitted ? okQ(i) : null} accentColor={unit.color} />)}
+              <div style={{ display:"flex", gap:12, marginTop:8 }}>
+                {!submitted ? (
+                  <>
+                    <button className="btn" onClick={submitQuiz}
+                      style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 28px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>
+                      提交答案
+                    </button>
+                    <button className="btn" onClick={() => { setQuizQs(null); setAnswers({}); setSubmitted(false); }}
+                      style={{ background:"transparent", border:"1px solid #1e2740", color:"#64748b", borderRadius:12, padding:"12px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>
+                      🔄 换一批
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn" onClick={() => { setQuizQs(null); setAnswers({}); setSubmitted(false); loadQuiz(); }}
+                      style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}99)`, border:"none", color:"#070b14", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>
+                      🔄 换一批
+                    </button>
+                    <button className="btn" onClick={() => { setQuizQs(null); setAnswers({}); setSubmitted(false); }}
+                      style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>
+                      重来一遍
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -790,9 +1008,15 @@ function ExercisePanel({ lesson, unit, progress, updateProgress, lessonKey, apiK
       })}
       <div style={{ display:"flex", gap:12, marginTop:8 }}>
         {!submitted ? (
-          <button className="btn" onClick={submit} style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 32px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s" }}>提交答案</button>
+          <>
+            <button className="btn" onClick={submit} style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 28px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s" }}>提交答案</button>
+            <button className="btn" onClick={load} style={{ background:"transparent", border:"1px solid #1e2740", color:"#64748b", borderRadius:12, padding:"12px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>🔄 换一批</button>
+          </>
         ) : (
-          <button className="btn" onClick={() => { setExs(null); setAnswers({}); setSubmitted(false); }} style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>重新生成</button>
+          <>
+            <button className="btn" onClick={load} style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}99)`, border:"none", color:"#070b14", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>🔄 换一批</button>
+            <button className="btn" onClick={() => { setExs(null); setAnswers({}); setSubmitted(false); }} style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>重来一遍</button>
+          </>
         )}
       </div>
     </div>
@@ -868,7 +1092,8 @@ function UnitTest({ unitId, curriculum, progress, updateProgress, setView, apiKe
             {!submitted ? (
               <button className="btn" onClick={submit} style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 32px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif", transition:"all .2s" }}>提交测试</button>
             ) : <>
-              <button className="btn" onClick={() => { setQs(null); setAnswers({}); setSubmitted(false); }} style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>重新出题</button>
+              <button className="btn" onClick={load} style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}99)`, border:"none", color:"#070b14", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>🔄 换一批</button>
+              <button className="btn" onClick={() => { setQs(null); setAnswers({}); setSubmitted(false); }} style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>重来一遍</button>
               <button className="btn" onClick={() => setView({type:"dashboard"})} style={{ background:`linear-gradient(135deg,${unit.color},${unit.color}99)`, border:"none", color:"#070b14", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>返回总览</button>
             </>}
           </div>
@@ -945,7 +1170,8 @@ ${all}
             {!submitted ? (
               <button className="btn" onClick={submit} style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 40px", cursor:"pointer", fontSize:15, fontWeight:700, fontFamily:"'DM Sans',sans-serif" }}>提交测试</button>
             ) : <>
-              <button className="btn" onClick={() => { setQs(null); setAnswers({}); setSubmitted(false); }} style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>重新出题</button>
+              <button className="btn" onClick={load} style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>🔄 换一批</button>
+              <button className="btn" onClick={() => { setQs(null); setAnswers({}); setSubmitted(false); }} style={{ background:"transparent", border:"1px solid #1e2740", color:"#94a3b8", borderRadius:12, padding:"12px 20px", cursor:"pointer", fontSize:13, fontFamily:"'DM Sans',sans-serif" }}>重来一遍</button>
               <button className="btn" onClick={() => setView({type:"dashboard"})} style={{ background:"linear-gradient(135deg,#d4af37,#a0522d)", border:"none", color:"#070b14", borderRadius:12, padding:"12px 24px", cursor:"pointer", fontSize:14, fontWeight:600, fontFamily:"'DM Sans',sans-serif" }}>返回总览</button>
             </>}
           </div>
